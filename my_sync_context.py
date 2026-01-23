@@ -21,15 +21,21 @@ class MySyncContext:
 
     def send(self, callback):
         completed = threading.Event()
+        error = []
 
         def wrapper():
             try:
                 callback()
+            except Exception as e:
+                error.append(e)
             finally:
                 completed.set()
 
         self._queue.put(wrapper)
         completed.wait()
+
+        if error:
+            raise error[0]
 
     def shutdown(self):
         self._stop_event.set()
@@ -51,5 +57,12 @@ class MySyncContext:
             if task is None:
                 break
 
-            task()
-            self._queue.task_done()
+            try:
+                task()
+            except Exception as e:
+                print(
+                    f"Error in task on thread "
+                    f"{threading.get_ident()}: {e}"
+                )
+            finally:
+                self._queue.task_done()
